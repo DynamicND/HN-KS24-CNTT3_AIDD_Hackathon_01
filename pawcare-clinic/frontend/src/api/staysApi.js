@@ -22,6 +22,18 @@ export async function cancelStay(id) {
   return parseResponse(await fetch(`/api/stays/${id}/cancel`, { method: "POST" }));
 }
 
+export async function rescheduleStay(id, newDate) {
+  return parseResponse(await fetch(`/api/stays/${id}/reschedule`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ newDate }),
+  }));
+}
+
+export async function fetchRescheduleHistory(id) {
+  return parseResponse(await fetch(`/api/stays/${id}/reschedule-history`));
+}
+
 export async function createStay(payload) {
   return parseResponse(
     await fetch("/api/stays", {

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { cancelStay, createStay, fetchHealth, fetchStays } from "./api/staysApi";
+import ReschedulePanel from "./ReschedulePanel";
 
 const INITIAL_FORM = {
   petName: "",
@@ -17,6 +18,7 @@ export default function App() {
   const [petNameFilter, setPetNameFilter] = useState("");
   const [banner, setBanner] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
+  const [openPanel, setOpenPanel] = useState(null);
   const appliedFilters = useRef({});
   const latestListRequest = useRef(0);
 
@@ -155,25 +157,49 @@ export default function App() {
           </thead>
           <tbody>
             {stays.map((stay) => (
-              <tr key={stay.id}>
-                <td>{stay.id}</td>
-                <td>{stay.petName}</td>
-                <td>{stay.ownerName}</td>
-                <td>{stay.kennelType}</td>
-                <td>{stay.checkInDate}</td>
-                <td>{stay.nights}</td>
-                <td>{stay.totalPrice.toLocaleString("vi-VN")}</td>
-                <td>{(stay.totalFee || 0).toLocaleString("vi-VN")}</td>
-                <td>{stay.rescheduleCount || 0}</td>
-                <td>{stay.status}</td>
-                <td>
-                  {stay.status === "BOOKED" && (
-                    <button type="button" disabled={cancellingId !== null} onClick={() => handleCancel(stay.id)}>
-                      {cancellingId === stay.id ? "Đang huỷ…" : "Huỷ"}
+              <Fragment key={stay.id}>
+                <tr>
+                  <td>{stay.id}</td>
+                  <td>{stay.petName}</td>
+                  <td>{stay.ownerName}</td>
+                  <td>{stay.kennelType}</td>
+                  <td>{stay.checkInDate}</td>
+                  <td>{stay.nights}</td>
+                  <td>{stay.totalPrice.toLocaleString("vi-VN")}</td>
+                  <td>{(stay.totalFee || 0).toLocaleString("vi-VN")}</td>
+                  <td>{stay.rescheduleCount || 0}</td>
+                  <td>{stay.status}</td>
+                  <td>
+                    {stay.status === "BOOKED" && (
+                      <>
+                        <button type="button" disabled={cancellingId !== null} onClick={() => handleCancel(stay.id)}>
+                          {cancellingId === stay.id ? "Đang huỷ…" : "Huỷ"}
+                        </button>
+                        <button type="button" className="secondary" onClick={() => setOpenPanel({ id: stay.id, mode: "reschedule" })}>
+                          Đổi ngày
+                        </button>
+                      </>
+                    )}
+                    <button type="button" className="secondary" onClick={() => setOpenPanel({ id: stay.id, mode: "history" })}>
+                      Lịch sử
                     </button>
-                  )}
-                </td>
-              </tr>
+                  </td>
+                </tr>
+                {openPanel?.id === stay.id && (
+                  <tr>
+                    <td colSpan={11}>
+                      <ReschedulePanel
+                        key={openPanel.mode}
+                        stay={stay}
+                        today={today}
+                        mode={openPanel.mode}
+                        onUpdated={() => refreshList()}
+                        onClose={() => setOpenPanel(null)}
+                      />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>
