@@ -15,5 +15,7 @@ public interface StayRepository extends JpaRepository<Stay, Long> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<Stay> findOneById(Long id);
 
+  List<Stay> findByCheckInDateAndStatus(LocalDate checkInDate, StayStatus status);
+  List<Stay> findByCompletedDateAndStatus(LocalDate completedDate, StayStatus status);
   long countByCheckInDateAndKennelTypeAndStatus(LocalDate checkInDate, KennelType kennelType, StayStatus status);
 }

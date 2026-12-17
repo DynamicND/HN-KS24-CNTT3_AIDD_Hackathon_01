@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { cancelStay, createStay, fetchHealth, fetchStays } from "./api/staysApi";
+import CompleteStayPanel from "./CompleteStayPanel";
+import DailyReport from "./DailyReport";
 import ReschedulePanel from "./ReschedulePanel";
 
 const INITIAL_FORM = {
@@ -74,12 +76,25 @@ export default function App() {
     }
   }
 
+  async function handleCompleted(stay) {
+    setBanner({
+      type: "ok",
+      text: `Đã hoàn tất đơn #${stay.id}. Giảm ${stay.discount.toLocaleString("vi-VN")} VND. Thực thu ${stay.finalAmount.toLocaleString("vi-VN")} VND.`,
+    });
+    setOpenPanel((current) => current?.id === stay.id && current.mode === "complete" ? null : current);
+    await refreshList();
+  }
+
   return (
     <div>
       <h1>PawCare - Quản lý lịch lưu trú thú cưng</h1>
       <div className="meta">Ngày hệ thống (TODAY): {today}</div>
 
-      {banner && <div className={`banner ${banner.type}`}>{banner.text}</div>}
+      {banner && (
+        <div className={`banner ${banner.type}`} role={banner.type === "err" ? "alert" : "status"}>
+          {banner.text}
+        </div>
+      )}
 
       <div className="card">
         <h3>Tạo đơn lưu trú mới</h3>
@@ -178,6 +193,9 @@ export default function App() {
                         <button type="button" className="secondary" onClick={() => setOpenPanel({ id: stay.id, mode: "reschedule" })}>
                           Đổi ngày
                         </button>
+                        <button type="button" className="secondary" onClick={() => setOpenPanel({ id: stay.id, mode: "complete" })}>
+                          Hoàn tất
+                        </button>
                       </>
                     )}
                     <button type="button" className="secondary" onClick={() => setOpenPanel({ id: stay.id, mode: "history" })}>
@@ -188,14 +206,22 @@ export default function App() {
                 {openPanel?.id === stay.id && (
                   <tr>
                     <td colSpan={11}>
-                      <ReschedulePanel
-                        key={openPanel.mode}
-                        stay={stay}
-                        today={today}
-                        mode={openPanel.mode}
-                        onUpdated={() => refreshList()}
-                        onClose={() => setOpenPanel(null)}
-                      />
+                      {openPanel.mode === "complete" ? (
+                        <CompleteStayPanel
+                          stay={stay}
+                          onUpdated={handleCompleted}
+                          onClose={() => setOpenPanel(null)}
+                        />
+                      ) : (
+                        <ReschedulePanel
+                          key={openPanel.mode}
+                          stay={stay}
+                          today={today}
+                          mode={openPanel.mode}
+                          onUpdated={() => refreshList()}
+                          onClose={() => setOpenPanel(null)}
+                        />
+                      )}
                     </td>
                   </tr>
                 )}
@@ -204,6 +230,7 @@ export default function App() {
           </tbody>
         </table>
       </div>
+      <DailyReport />
     </div>
   );
 }

@@ -87,15 +87,50 @@ Trên giao diện, đổi Milo #1 sang 2026-12-26 trả 409, hiện lỗi hết 
 
 ## 4. Bằng chứng chạy thật – mục 4.3 (Hoàn tất đơn và báo cáo)
 
-Ghi các ca: hoàn tất có `PAW10`, giảm chạm mức 100.000, không nhập mã, mã sai hoặc đơn 1 đêm, đơn chưa tới ngày nhận chuồng, đổi/huỷ sau khi hoàn tất, báo cáo một ngày, báo cáo thiếu ngày.
+Nạp 22 đơn bằng `database/init.sql` vào MySQL 8.0.44 thử nghiệm cổng 13336. Chạy backend bằng `gradlew.bat --offline --no-daemon bootRun` và frontend bằng `npm run dev`. `GET /api/health` trả 200 với `today: "2026-12-20"`. Các khoản tiền trong bảng tính bằng VND.
 
-```shell
-(Lệnh hoặc thao tác đã chạy)
-```
+**Hoàn tất thành công.** `POST /api/stays/{id}/complete` trả 200 với `stay.status = "COMPLETED"` và `stay.completedDate = "2026-12-20"` cho các ca sau.
 
-```text
-(Kết quả)
-```
+| Đơn | Đầu vào | Giá gốc | Phí đổi | Giảm | Thực thu |
+|---|---|---:|---:|---:|---:|
+| Lucky #3, từ Edge, đúng ngày nhận | `{"loyaltyCode":"PAW10"}` | 500.000 | 0 | 50.000 | 450.000 |
+| Rex #14, đã qua ngày nhận | `{"loyaltyCode":" PAW10 "}` | 1.250.000 | 0 | 100.000 | 1.150.000 |
+| Pi #16, có phí đổi cũ | Không gửi thân yêu cầu | 400.000 | 60.000 | 0 | 460.000 |
+| Coco #13, đơn một đêm | `{"loyaltyCode":"  "}` | 200.000 | 0 | 0 | 200.000 |
+| Kem #21 | `{"loyaltyCode":null}` | 400.000 | 0 | 0 | 400.000 |
+
+Đối chiếu bằng `SELECT id,status,check_in_date,completed_date,total_price,total_fee,discount,final_amount FROM pawcare_db.stays WHERE id IN (3,13,14,16,21) ORDER BY id`. MySQL trả đúng số tiền như các phản hồi HTTP và cả năm dòng có `completed_date = 2026-12-20`.
+
+**Ca lỗi.** Các phản hồi có thân JSON `{"error":"..."}`.
+
+| Yêu cầu đã gửi | HTTP | Nội dung `error` |
+|---|---:|---|
+| Hoàn tất Lucky #3 với `PAW20` và Kem #21 với `paw10` | 400 | loyaltyCode must be PAW10 |
+| Hoàn tất Coco #13 với `PAW10` | 400 | PAW10 requires at least 2 nights |
+| Hoàn tất Milo #1 trước ngày nhận, thân `{}` | 409 | Cannot complete before the check-in date |
+| Hoàn tất Kiki #4 đã huỷ, Max #5 đã hoàn tất và Lucky #3 lần hai, thân `{}` | 409 | Only BOOKED stays can be completed |
+| Hoàn tất ID #999999, thân `{}` | 404 | Stay not found |
+| `POST /api/stays/3/cancel` sau khi hoàn tất | 409 | Only BOOKED stays can be cancelled |
+| `POST /api/stays/3/reschedule` với `{"newDate":"2026-12-27"}` sau khi hoàn tất | 409 | Only BOOKED stays can be rescheduled |
+| `GET /api/stays/report` và `GET /api/stays/report?date=2026%2F12%2F20` | 400 | date must be a valid YYYY-MM-DD date |
+| `GET /api/stays/report?date=2026-02-31` | 400 | date is not a valid calendar date |
+
+**Báo cáo theo ngày.** Các yêu cầu `GET /api/stays/report?date=...` dưới đây đều trả 200. Công suất ghi theo thứ tự đã đặt / còn trống.
+
+| Ngày và thời điểm chạy | SMALL | LARGE | Số đơn hoàn tất | Tổng giá | Tổng phí đổi | Tổng giảm | Tổng thực thu |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-19 trên seed | 1 / 3 | 1 / 3 | 2 | 650.000 | 60.000 | 40.000 | 670.000 |
+| 2026-12-20 trước khi hoàn tất Lucky | 0 / 4 | 1 / 3 | 0 | 0 | 0 | 0 | 0 |
+| 2026-12-20 ngay sau khi hoàn tất Lucky | 0 / 4 | 0 / 4 | 1 | 500.000 | 0 | 50.000 | 450.000 |
+| 2026-12-20 sau cả năm ca hoàn tất | 0 / 4 | 0 / 4 | 5 | 2.750.000 | 60.000 | 150.000 | 2.660.000 |
+| 2026-12-19 sau cả năm ca hoàn tất | 0 / 4 | 1 / 3 | 2 | 650.000 | 60.000 | 40.000 | 670.000 |
+| 2030-01-01 không có dữ liệu | 0 / 4 | 0 / 4 | 0 | 0 | 0 | 0 | 0 |
+
+Truy vấn MySQL lọc `status = 'COMPLETED'`, nhóm theo `completed_date` và tính `COUNT(*)`, `SUM(total_price)`, `SUM(total_fee)`, `SUM(discount)`, `SUM(final_amount)`. Kết quả cuối của 19/12 và 20/12 khớp bảng trên. Sau khi hoàn tất Kem ngày 20/12, công suất SMALL ngày nhận 19/12 giảm một đơn, còn doanh thu 19/12 giữ nguyên.
+
+Trên Edge tại `http://localhost:5173`, mở báo cáo 19/12 và thấy thực thu 670.000 VND. Với Lucky #3, nhập `PAW20` thấy lỗi tại biểu mẫu. Sau đó nhập `PAW10` và xác nhận thấy giảm 50.000 VND, thực thu 450.000 VND. Mở lại báo cáo 20/12 thấy một đơn hoàn tất và bốn chỗ LARGE trống. Tải lại trang, Lucky vẫn là `COMPLETED` và không có nút Huỷ, Đổi ngày hoặc Hoàn tất.
+
+`npm run build` trong frontend thành công, Vite chuyển đổi 35 module.
 
 ---
 

@@ -1,6 +1,9 @@
 package com.pawcare.service;
 
 import com.pawcare.dto.CreateStayRequest;
+import com.pawcare.dto.DailyStayReport;
+import com.pawcare.dto.DailyStayReport.Occupancy;
+import com.pawcare.dto.DailyStayReport.Revenue;
 import com.pawcare.dto.RescheduleStayResponse;
 import com.pawcare.exception.ApiException;
 import com.pawcare.model.KennelType;
@@ -12,8 +15,10 @@ import com.pawcare.repository.StayRepository;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class StayService {
   public static final int MAX_CAPACITY_PER_TYPE = 4;
   private static final int MAX_RESCHEDULE_COUNT = 2;
+  private static final int MAX_LOYALTY_DISCOUNT = 100_000;
 
   private final StayRepository stayRepository;
   private final RescheduleLogRepository rescheduleLogRepository;
@@ -75,8 +81,7 @@ public class StayService {
 
   @Transactional
   public Stay cancelStay(Long id) {
-    Stay stay = stayRepository.findOneById(id)
-        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Stay not found"));
+    Stay stay = findStayForUpdate(id);
     if (stay.getStatus() != StayStatus.BOOKED) {
       throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED stays can be cancelled");
     }
@@ -93,8 +98,7 @@ public class StayService {
       throw new ApiException(HttpStatus.BAD_REQUEST, "newDate cannot be before TODAY");
     }
 
-    Stay stay = stayRepository.findOneById(id)
-        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Stay not found"));
+    Stay stay = findStayForUpdate(id);
     if (stay.getStatus() != StayStatus.BOOKED) {
       throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED stays can be rescheduled");
     }
@@ -130,8 +134,77 @@ public class StayService {
     if (daysBefore >= 3) {
       return 0;
     }
-    int percentage = daysBefore == 0 ? 30 : 15;
-    return (int) ((totalPrice * (long) percentage + 50) / 100);
+    return roundPercentage(totalPrice, daysBefore == 0 ? 30 : 15);
+  }
+
+  @Transactional
+  public Stay completeStay(Long id, String rawLoyaltyCode) {
+    Stay stay = findStayForUpdate(id);
+    if (stay.getStatus() != StayStatus.BOOKED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED stays can be completed");
+    }
+    LocalDate today = getToday();
+    if (stay.getCheckInDate().isAfter(today)) {
+      throw new ApiException(HttpStatus.CONFLICT, "Cannot complete before the check-in date");
+    }
+
+    int discount = calculateDiscount(stay, rawLoyaltyCode);
+    stay.setDiscount(discount);
+    stay.setFinalAmount(stay.getTotalPrice() + stay.getTotalFee() - discount);
+    stay.setCompletedDate(today);
+    stay.setStatus(StayStatus.COMPLETED);
+    return stay;
+  }
+
+  private int calculateDiscount(Stay stay, String rawLoyaltyCode) {
+    String code = rawLoyaltyCode == null ? "" : rawLoyaltyCode.strip();
+    if (code.isEmpty()) {
+      return 0;
+    }
+    if (!code.equals("PAW10")) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "loyaltyCode must be PAW10");
+    }
+    if (stay.getNights() < 2) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "PAW10 requires at least 2 nights");
+    }
+    return Math.min(MAX_LOYALTY_DISCOUNT, roundPercentage(stay.getTotalPrice(), 10));
+  }
+
+  private int roundPercentage(int amount, int percentage) {
+    return (int) ((amount * (long) percentage + 50) / 100);
+  }
+
+  private Stay findStayForUpdate(Long id) {
+    return stayRepository.findOneById(id)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Stay not found"));
+  }
+
+  @Transactional(readOnly = true)
+  public DailyStayReport getDailyReport(String rawDate) {
+    LocalDate date = parseStrictDate(rawDate, "date");
+    Map<KennelType, Long> bookedByType = new EnumMap<>(KennelType.class);
+    for (Stay stay : stayRepository.findByCheckInDateAndStatus(date, StayStatus.BOOKED)) {
+      bookedByType.merge(stay.getKennelType(), 1L, Long::sum);
+    }
+    Map<KennelType, Occupancy> occupancy = new EnumMap<>(KennelType.class);
+    for (KennelType type : KennelType.values()) {
+      long booked = bookedByType.getOrDefault(type, 0L);
+      occupancy.put(type, new Occupancy(booked, MAX_CAPACITY_PER_TYPE - booked));
+    }
+
+    List<Stay> completed = stayRepository.findByCompletedDateAndStatus(date, StayStatus.COMPLETED);
+    long totalPrice = 0;
+    long totalFee = 0;
+    long discount = 0;
+    long finalAmount = 0;
+    for (Stay stay : completed) {
+      totalPrice += stay.getTotalPrice();
+      totalFee += stay.getTotalFee();
+      discount += stay.getDiscount();
+      finalAmount += stay.getFinalAmount();
+    }
+    return new DailyStayReport(date, occupancy,
+        new Revenue(completed.size(), totalPrice, totalFee, discount, finalAmount));
   }
 
   @Transactional(isolation = Isolation.SERIALIZABLE)

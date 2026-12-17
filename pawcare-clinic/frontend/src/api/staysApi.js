@@ -34,6 +34,19 @@ export async function fetchRescheduleHistory(id) {
   return parseResponse(await fetch(`/api/stays/${id}/reschedule-history`));
 }
 
+export async function completeStay(id, loyaltyCode) {
+  return parseResponse(await fetch(`/api/stays/${id}/complete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ loyaltyCode }),
+  }));
+}
+
+export async function fetchDailyReport(date) {
+  const query = new URLSearchParams({ date });
+  return parseResponse(await fetch(`/api/stays/report?${query}`));
+}
+
 export async function createStay(payload) {
   return parseResponse(
     await fetch("/api/stays", {
