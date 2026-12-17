@@ -14,22 +14,35 @@
 Ghi đường dẫn các tệp quy ước dự án, đặc tả và kế hoạch trong repository (giảng viên chấm trực tiếp trên các tệp này):
 
 ```text
-(Ghi tại đây)
+AGENTS.md
+SPEC.md
+PLAN.md
 ```
 
 ---
 
 ## 2. Bằng chứng chạy thật – mục 4.1 (Lọc theo tên, huỷ đơn)
 
-Ghi đầu vào và kết quả chạy thật: ca thành công và ca lỗi (VD: lọc `" milo "`, trạng thái `UNKNOWN`, huỷ đơn đã huỷ, huỷ đơn không tồn tại).
+Môi trường kiểm thử dùng Java 17, MySQL 8.0.44 và dữ liệu từ `database/init.sql`. Nạp 22 đơn vào MySQL thử nghiệm cổng 13316. Backend chạy bằng `gradlew.bat --offline --no-daemon bootRun` và `GET /api/health` trả `today: "2026-12-20"`.
 
-```shell
-(Lệnh hoặc thao tác đã chạy)
-```
+| Yêu cầu HTTP đã gửi đến backend | Kết quả quan sát |
+|---|---|
+| `GET /api/stays?petName=%20milo%20&status=BOOKED` | 200, chỉ có Milo #1 |
+| `GET /api/stays?petName=IL` | 200, chỉ có Milo #1 |
+| `GET /api/stays?petName=milo&status=CANCELLED` | 200, `stays: []` |
+| `GET /api/stays?petName=%20%20&status=COMPLETED` | 200, ID `[5, 18, 19]` theo thứ tự tăng dần |
+| `GET /api/stays?status=UNKNOWN` | 400, `{"error":"status must be BOOKED, CANCELLED or COMPLETED"}` |
+| `POST /api/stays/17/cancel` từ giao diện | 200, đơn trong `stay` có `id: 17` và `status: "CANCELLED"` |
+| `POST /api/stays/17/cancel` lần hai | 409, `{"error":"Only BOOKED stays can be cancelled"}` |
+| `POST /api/stays/5/cancel` (Max đã hoàn tất) | 409, `{"error":"Only BOOKED stays can be cancelled"}` |
+| `POST /api/stays/999999/cancel` | 404, `{"error":"Stay not found"}` |
+| `GET /api/stays?petName=ben&status=CANCELLED` | 200, chỉ có Ben #17 |
 
-```text
-(Kết quả)
-```
+Trên Edge tại `http://localhost:5173`, lọc tên `" milo "` cùng `BOOKED` chỉ hiện Milo #1. Lọc Ben cùng `BOOKED` và bấm **Huỷ**. Ben biến mất khỏi danh sách đang lọc. Tải lại trang rồi lọc Ben cùng `CANCELLED` thì thấy Ben #17 ở trạng thái `CANCELLED` và không có nút Huỷ trên dòng đó.
+
+Đối chiếu MySQL sau khi huỷ bằng `SELECT id, pet_name, status FROM pawcare_db.stays WHERE id=17` thu được `17 | Ben | CANCELLED`. `SELECT COUNT(*) FROM pawcare_db.stays` vẫn trả 22.
+
+`npm run build` trong frontend thành công, Vite chuyển đổi 32 module. Console ở địa chỉ kiểm thử `localhost:5173` ghi nhận 404 cho `favicon.ico`.
 
 ---
 

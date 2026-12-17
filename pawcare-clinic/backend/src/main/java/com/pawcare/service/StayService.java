@@ -9,9 +9,11 @@ import com.pawcare.repository.StayRepository;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class StayService {
@@ -42,13 +44,35 @@ public class StayService {
     }
   }
 
-  public List<Stay> listStays(String statusFilter) {
-    List<Stay> stays = stayRepository.findAllByOrderByIdAsc();
-    if (statusFilter != null && !statusFilter.isEmpty()) {
-      StayStatus targetStatus = StayStatus.valueOf(statusFilter);
-      stays = stays.stream().filter(stay -> stay.getStatus() == targetStatus).toList();
+  public List<Stay> listStays(String statusFilter, String petNameFilter) {
+    StayStatus status = parseStatusFilter(statusFilter);
+    String petName = petNameFilter == null ? "" : petNameFilter.strip().toLowerCase(Locale.ROOT);
+    return stayRepository.findAllByOrderByIdAsc().stream()
+        .filter(stay -> status == null || stay.getStatus() == status)
+        .filter(stay -> petName.isEmpty() || stay.getPetName().toLowerCase(Locale.ROOT).contains(petName))
+        .toList();
+  }
+
+  private StayStatus parseStatusFilter(String statusFilter) {
+    if (statusFilter == null || statusFilter.isEmpty()) {
+      return null;
     }
-    return stays;
+    try {
+      return StayStatus.valueOf(statusFilter);
+    } catch (IllegalArgumentException ex) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "status must be BOOKED, CANCELLED or COMPLETED");
+    }
+  }
+
+  @Transactional
+  public Stay cancelStay(Long id) {
+    Stay stay = stayRepository.findOneById(id)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Stay not found"));
+    if (stay.getStatus() != StayStatus.BOOKED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED stays can be cancelled");
+    }
+    stay.setStatus(StayStatus.CANCELLED);
+    return stay;
   }
 
   public Stay createStay(CreateStayRequest request) {
