@@ -1,8 +1,8 @@
 # PHIẾU NỘP BÀI – HACKATHON 01
 
 - **Mã đề:** 01
-- **Họ và tên:**
-- **Lớp:**
+- **Họ và tên:** Nguyễn Duy Mạnh
+- **Lớp:** HN-KS24-CNTT3
 - **Link repository GitHub:** [HN-KS24-CNTT3_AIDD_Hackathon_01](https://github.com/DynamicND/HN-KS24-CNTT3_AIDD_Hackathon_01)
 - **Hệ điều hành:** (Windows / macOS)
 - **Phiên bản Java, Node.js:**
