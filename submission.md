@@ -138,9 +138,9 @@ Trên Edge tại `http://localhost:5173`, mở báo cáo 19/12 và thấy thực
 
 | STT | Đoạn mã lỗi | Hậu quả khi chạy thật (ví dụ bằng dữ liệu mẫu) | Cách sửa đúng |
 |---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
+| 1 | `cancelStay` bỏ điều kiện `stay.getStatus() != StayStatus.BOOKED`, rồi gán `CANCELLED` cho mọi đơn tìm thấy. | Max #5 trong dữ liệu mẫu đã `COMPLETED` ngày 2026-12-17 và có thực thu 500.000 VND. Nếu gọi huỷ, đoạn diff sẽ lưu Max thành `CANCELLED`, khiến báo cáo lọc theo `COMPLETED` bỏ sót khoản thu này. Theo đề, yêu cầu huỷ phải trả 409. | Khôi phục kiểm tra trạng thái trước khi cập nhật. Chỉ cho đơn `BOOKED` chuyển sang `CANCELLED`. Với `CANCELLED` hoặc `COMPLETED`, trả 409 và giữ nguyên bản ghi. |
+| 2 | `ChronoUnit.DAYS.between(stay.getCheckInDate(), newDate)` dùng khoảng cách từ ngày nhận cũ đến ngày nhận mới làm số ngày báo trước. | Đổi Bong #2 từ 2026-12-22 sang 2026-12-27 sẽ tính 5 ngày và thu 0 VND. Từ TODAY 2026-12-20 đến ngày nhận cũ chỉ có 2 ngày, nên phí đúng là 15% × 600.000 = 90.000 VND. | Dùng `ChronoUnit.DAYS.between(today, stay.getCheckInDate())`. Nếu kết quả âm thì trả 409 vì đã quá ngày nhận. Áp phí 30% cho 0 ngày, 15% cho 1–2 ngày và 0% từ 3 ngày trở lên. |
+| 3 | `countByCheckInDateAndStatus(newDate, StayStatus.BOOKED)` đếm đơn theo ngày và trạng thái, bỏ qua loại chuồng. | Ngày 2026-12-26 có bốn đơn `SMALL` ở trạng thái `BOOKED` (Su #6, Bi #7, Na #8, Xoai #9) và chưa có đơn `LARGE` nào. Đổi Lucky #3, loại `LARGE`, sang ngày đó sẽ bị trả 409 dù còn đủ bốn chỗ `LARGE`. | Dùng `countByCheckInDateAndKennelTypeAndStatus(newDate, stay.getKennelType(), StayStatus.BOOKED)`. Chỉ trả 409 khi ngày mới đã có ít nhất bốn đơn `BOOKED` cùng loại chuồng. |
 
 ---
 
