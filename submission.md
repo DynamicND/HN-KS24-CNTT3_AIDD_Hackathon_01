@@ -146,8 +146,58 @@ Trên Edge tại `http://localhost:5173`, mở báo cáo 19/12 và thấy thực
 
 ## 6. Git, phạm vi sửa và build (mục 4.5)
 
-Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `git status` và `npm run build` (trong `frontend/`). Ghi 1–2 câu nhận xét: có tệp nào bị sửa ngoài phạm vi không.
+Kết quả kiểm tra tại commit `a9a87bb`, sau khi commit phần phản biện và trước khi ghi mục này.
 
 ```text
-(Dán kết quả tại đây)
+$ git log --oneline
+a9a87bb Document sample agent review findings
+ccfc342 Implement stay completion and daily reporting
+2694540 Implement stay rescheduling and history
+326a4ae Implement stay name filtering and cancellation
+b220276 Initial Commit
+
+$ git diff --stat b220276 HEAD
+ AGENTS.md                                          |  16 ++
+ PLAN.md                                            |  42 +++++
+ SPEC.md                                            |  37 +++++
+ .../com/pawcare/controller/StayController.java     |  38 +++-
+ .../java/com/pawcare/dto/CompleteStayRequest.java  |   3 +
+ .../main/java/com/pawcare/dto/DailyStayReport.java |  11 ++
+ .../java/com/pawcare/dto/RescheduleStayRequest.java |   3 +
+ .../com/pawcare/dto/RescheduleStayResponse.java    |   7 +
+ .../pawcare/exception/GlobalExceptionHandler.java  |   7 +
+ .../main/java/com/pawcare/model/RescheduleLog.java |  52 ++++++
+ .../repository/RescheduleLogRepository.java        |   9 +
+ .../com/pawcare/repository/StayRepository.java     |   8 +
+ .../main/java/com/pawcare/service/StayService.java | 183 +++++++++++++++++++--
+ pawcare-clinic/frontend/src/App.jsx                | 140 +++++++++++++---
+ pawcare-clinic/frontend/src/CompleteStayPanel.jsx  |  38 +++++
+ pawcare-clinic/frontend/src/DailyReport.jsx        |  65 ++++++++
+ pawcare-clinic/frontend/src/ReschedulePanel.jsx    |  83 ++++++++++
+ pawcare-clinic/frontend/src/api/staysApi.js        |  38 ++++-
+ submission.md                                      | 123 +++++++++++---
+ 19 files changed, 838 insertions(+), 65 deletions(-)
+
+$ git status
+On branch master
+nothing to commit, working tree clean
 ```
+
+Chạy `npm.cmd run build` trong `pawcare-clinic/frontend/` trên Windows. Tiến trình kết thúc với mã 0.
+
+```text
+> pawcare-frontend@1.0.0 build
+> vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 35 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.42 kB │ gzip:  0.29 kB
+dist/assets/index-CpeTF0i0.css    0.97 kB │ gzip:  0.47 kB
+dist/assets/index-DSlKb3S2.js   152.73 kB │ gzip: 48.88 kB
+✓ built in 1.01s
+```
+
+Phạm vi thay đổi gồm ba tài liệu chuẩn bị, mã backend và frontend cho mục 4.1–4.3, cùng phiếu nộp bài. Lịch sử có ba commit triển khai riêng sau commit gốc, và kiểm tra tên tệp trong toàn bộ lịch sử không thấy `.env`, `build/`, `.gradle/`, `node_modules/` hay `dist/`.
